@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PROTOTYPE — 主控端关键交互</title>
+<style>
+  :root { --ink:#1a1d21; --muted:#69717c; --line:#dfe3e8; --accent:#1f6feb; --bg:#f6f8fa; --panel:#fff; --warn:#b54708; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,"Segoe UI","Microsoft YaHei",sans-serif; color:var(--ink); background:var(--bg); padding-bottom:72px; }
+  button, input { font:inherit; }
+  .proto-flag { position:fixed; top:0; left:0; right:0; z-index:50; background:#111827; color:#fff; font-size:12px; padding:4px 12px; letter-spacing:.04em; }
+  .proto-flag span { color:#fbbf24; }
+  .stage { max-width:1100px; margin:36px auto 0; padding:0 20px; }
+  .masthead { display:flex; align-items:baseline; justify-content:space-between; margin-bottom:18px; }
+  .masthead h1 { font-size:20px; margin:0; }
+  .masthead small { color:var(--muted); }
+  .panel { background:var(--panel); border:1px solid var(--line); border-radius:12px; }
+  .field { display:flex; flex-direction:column; gap:6px; margin:12px 0; }
+  .field label { font-size:13px; color:var(--muted); }
+  .field input { padding:11px 12px; border:1px solid var(--line); border-radius:8px; outline:none; }
+  .field input:focus { border-color:var(--accent); box-shadow:0 0 0 3px rgba(31,111,235,.12); }
+  .primary { width:100%; padding:12px; border:0; border-radius:8px; background:var(--accent); color:#fff; font-weight:600; cursor:pointer; }
+  .ghost { padding:8px 12px; border:1px solid var(--line); border-radius:8px; background:#fff; cursor:pointer; }
+  .hint { font-size:12px; color:var(--muted); line-height:1.6; }
+  .state { margin-top:14px; padding:12px; background:#0f172a; color:#d7e3f4; border-radius:8px; font:12px/1.7 ui-monospace,Consolas,monospace; white-space:pre-wrap; }
+  .state b { color:#7dd3fc; }
+  .status-pill { display:inline-flex; gap:6px; align-items:center; font-size:12px; color:var(--warn); background:#fff7ed; border:1px solid #fed7aa; padding:4px 8px; border-radius:999px; }
+  .dot { width:7px; height:7px; background:#f97316; border-radius:50%; }
+  .switcher { position:fixed; bottom:16px; left:50%; transform:translateX(-50%); z-index:60; display:flex; align-items:center; gap:14px; background:#111827; color:#fff; padding:8px 10px; border-radius:999px; box-shadow:0 6px 24px rgba(0,0,0,.25); }
+  .switcher button { width:30px; height:30px; border-radius:50%; border:1px solid #374151; background:#1f2937; color:#fff; cursor:pointer; }
+  .switcher .label { font-size:13px; min-width:220px; text-align:center; }
+
+  /* Variant A — connect-first */
+  .a-wrap { display:grid; grid-template-columns:minmax(0,1fr) 300px; gap:20px; }
+  .a-hero { padding:28px; }
+  .a-hero h2 { margin:0 0 4px; font-size:24px; }
+  .a-hero .code-row { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  .a-recent { padding:16px; }
+  .a-recent h3 { font-size:14px; margin:0 0 12px; }
+  .a-device { padding:10px 0; border-top:1px solid var(--line); font-size:13px; display:flex; justify-content:space-between; }
+
+  /* Variant B — device-list first */
+  .b-wrap { display:grid; grid-template-columns:290px minmax(0,1fr); gap:0; overflow:hidden; }
+  .b-side { border-right:1px solid var(--line); padding:16px; background:#fbfcfd; }
+  .b-side h3 { font-size:14px; margin:0 0 12px; }
+  .b-item { padding:10px; border:1px solid var(--line); border-radius:8px; margin-bottom:8px; background:#fff; font-size:13px; }
+  .b-item.active { border-color:var(--accent); background:#eff6ff; }
+  .b-main { padding:24px; }
+  .b-main h2 { margin:0 0 16px; font-size:20px; }
+  .b-grid { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+  .b-card { padding:14px; border:1px solid var(--line); border-radius:10px; }
+  .b-card h4 { margin:0 0 8px; font-size:13px; }
+
+  /* Variant C — session workbench */
+  .c-top { padding:12px 16px; display:flex; align-items:center; gap:12px; }
+  .c-top input { flex:1; padding:10px 12px; border:1px solid var(--line); border-radius:8px; }
+  .c-body { display:grid; grid-template-columns:180px minmax(0,1fr) 260px; gap:0; border-top:1px solid var(--line); }
+  .c-rail, .c-drawer { padding:14px; font-size:13px; }
+  .c-rail { border-right:1px solid var(--line); background:#fbfcfd; }
+  .c-drawer { border-left:1px solid var(--line); background:#fbfcfd; }
+  .c-screen { min-height:320px; display:grid; place-items:center; color:var(--muted); font-size:13px; background:repeating-linear-gradient(45deg,#f8fafc,#f8fafc 10px,#f1f5f9 10px,#f1f5f9 20px); }
+  .c-bar { display:flex; gap:8px; padding:10px 16px; border-top:1px solid var(--line); background:#fff; }
+  .c-bar button { padding:7px 10px; font-size:12px; border:1px solid var(--line); background:#fff; border-radius:6px; cursor:pointer; }
+  .c-sec { margin-bottom:16px; }
+  .c-sec h4 { margin:0 0 8px; font-size:12px; color:var(--muted); text-transform:uppercase; letter-spacing:.06em; }
+</style>
+</head>
+<body>
+<div class="proto-flag">PROTOTYPE — throwaway, 可丢 <span>不要合入产品代码</span></div>
+<div id="app" class="stage"></div>
+<div class="switcher" id="switcher">
+  <button id="prev" aria-label="上一个方案">←</button>
+  <div class="label" id="label"></div>
+  <button id="next" aria-label="下一个方案">→</button>
+</div>
+<script>
+/* Three variants of the controller main screen, switchable via ?variant=, on a throwaway prototype page. */
+const VARIANTS = [
+  { key:'A', name:'连接优先', render:renderA },
+  { key:'B', name:'设备列表优先', render:renderB },
+  { key:'C', name:'会话工作台', render:renderC }
+];
+const params = new URLSearchParams(location.search);
+let current = VARIANTS.find(v => v.key === params.get('variant')) || VARIANTS[0];
+
+const state = { deviceCode:'', password:'', step:'idle', auth:'none' };
+
+function stateBlock() {
+  return '<div class="state"><b>原型状态（每次操作后完整显示）</b>\n' +
+    'deviceCode: ' + (state.deviceCode || '(empty)') + '\n' +
+    'password:   ' + (state.password ? '•'.repeat(state.password.length) : '(empty)') + '\n' +
+    'step:       ' + state.step + '\n' +
+    'auth:       ' + state.auth + '\n' +
+    'account:    optional — not blocking connection</div>';
+}
+
+function connectStub(prefix) {
+  const code = document.getElementById(prefix + '-code').value.trim();
+  const pw = document.getElementById(prefix + '-pw').value.trim();
+  state.deviceCode = code; state.password = pw;
+  state.step = code && pw ? 'offer-sent' : 'invalid';
+  state.auth = code && pw ? '被控端弹窗待确认' : 'none';
+  document.getElementById(prefix + '-state').innerHTML = stateBlock();
+}
+
+function connectFields(prefix) {
+  return '<div class="code-row">' +
+    '<div class="field"><label>设备码（固定）</label><input id="' + prefix + '-code" placeholder="例如 382 947 165" value="382 947 165"></div>' +
+    '<div class="field"><label>临时密码（每次启动随机）</label><input id="' + prefix + '-pw" placeholder="6-12 位" value="7Kp2Qx"></div>' +
+    '</div>' +
+    '<button class="primary" onclick="connectStub(\'' + prefix + '\')">输入设备码，立即连接</button>' +
+    '<p class="hint">账号登录在二级入口，连接前不出现。被控端会弹窗确认并常驻显示连接状态。</p>' +
+    '<div id="' + prefix + '-state"></div>';
+}
+
+function renderA() {
+  return '<div class="masthead"><h1>A — 连接优先</h1><small>打开即是设备码，两步连接</small></div>' +
+    '<div class="a-wrap">' +
+      '<section class="panel a-hero"><h2>远程连接</h2>' +
+        '<p class="hint">输入对方设备码与其屏幕上的临时密码。</p>' + connectFields('a') + '</section>' +
+      '<aside class="panel a-recent"><h3>最近设备（本地记录）</h3>' +
+        '<div class="a-device"><span>书房台式机</span><span>离线</span></div>' +
+        '<div class="a-device"><span>公司笔记本</span><span>在线</span></div>' +
+        '<div class="a-device"><span>家人的电脑</span><span>在线</span></div>' +
+        '<p class="hint" style="margin-top:14px">登录后可云同步设备列表；不登录也能完整连接。</p></aside>' +
+    '</div>';
+}
+
+function renderB() {
+  return '<div class="masthead"><h1>B — 设备列表优先</h1><small>左侧设备，右侧连接凭据</small></div>' +
+    '<section class="panel b-wrap">' +
+      '<aside class="b-side"><h3>我的设备</h3>' +
+        '<div class="b-item active">书房台式机 · 在线</div>' +
+        '<div class="b-item">公司笔记本 · 在线</div>' +
+        '<div class="b-item">家人的电脑 · 离线</div>' +
+        '<button class="ghost" style="width:100%;margin-top:8px">+ 用设备码添加</button>' +
+        '<p class="hint" style="margin-top:16px">未登录时设备列表只存本地。</p></aside>' +
+      '<div class="b-main"><h2>连接 书房台式机</h2>' +
+        '<div class="b-grid">' +
+          '<div class="b-card"><h4>连接凭据</h4>' + connectFields('b') + '</div>' +
+          '<div class="b-card"><h4>会话信息</h4><p class="hint">单会话接入；被控端每次连接弹窗确认。</p>' +
+          '<span class="status-pill"><span class="dot"></span>信任提示常驻显示</span></div>' +
+        '</div></div>' +
+    '</section>';
+}
+
+function renderC() {
+  return '<div class="masthead"><h1>C — 会话工作台</h1><small>搜索 / 预览 / 工具一条线</small></div>' +
+    '<section class="panel">' +
+      '<div class="c-top"><input placeholder="输入设备码或设备名称，回车连接"><button class="ghost">连接</button>' +
+        '<span class="status-pill"><span class="dot"></span>被控端授权提示</span></div>' +
+      '<div class="c-body">' +
+        '<div class="c-rail"><div class="c-sec"><h4>会话</h4><div>当前：无</div></div>' +
+          '<div class="c-sec"><h4>最近</h4><div>书房台式机</div><div>公司笔记本</div></div></div>' +
+        '<div class="c-screen">桌面预览区（原型不渲染真实画面）</div>' +
+        '<div class="c-drawer"><div class="c-sec"><h4>连接凭据</h4>' + connectFields('c') + '</div></div>' +
+      '</div>' +
+      '<div class="c-bar"><button>文件传输</button><button>剪贴板</button><button>输入模式</button>' +
+        '<button>会话状态</button><button>账号（可选）</button></div>' +
+    '</section>';
+}
+
+function render() {
+  document.getElementById('app').innerHTML = current.render();
+  document.getElementById('label').textContent = current.key + ' — ' + current.name;
+  const idx = VARIANTS.indexOf(current);
+  state.step = 'idle'; state.auth = 'none';
+}
+function cycle(delta) {
+  const idx = VARIANTS.indexOf(current);
+  current = VARIANTS[(idx + delta + VARIANTS.length) % VARIANTS.length];
+  history.replaceState(null, '', '?variant=' + current.key);
+  render();
+}
+document.getElementById('prev').onclick = () => cycle(-1);
+document.getElementById('next').onclick = () => cycle(1);
+window.addEventListener('keydown', e => {
+  if (['INPUT','TEXTAREA'].includes(document.activeElement.tagName)) return;
+  if (e.key === 'ArrowLeft') cycle(-1);
+  if (e.key === 'ArrowRight') cycle(1);
+});
+render();
+</script>
+</body>
+</html>
