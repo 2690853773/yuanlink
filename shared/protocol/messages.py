@@ -37,6 +37,9 @@ class MessageKind(str, Enum):
     PRIVACY_APPLIED = "privacy_applied"
     PRIVACY_RELEASED = "privacy_released"
     SESSION_STATUS = "session_status"
+    TERMINAL_DATA = "terminal_data"
+    PERIPHERAL_EVENT = "peripheral_event"
+    PERIPHERAL_ACK = "peripheral_ack"
 
 
 class DeviceStatus(str, Enum):

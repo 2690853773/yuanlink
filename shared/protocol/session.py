@@ -5,7 +5,7 @@ import json
 import secrets
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Callable, Optional
+from typing import Any, Callable, Optional
 
 from shared.protocol.messages import (
     DeviceStatus,
@@ -784,5 +784,70 @@ class ControllerPrivacy:
     def fetch_status(server: SignalingServer, device_code: str) -> Message:
         raw = server.forward(
             device_code, Message(MessageKind.SESSION_STATUS, device_code=device_code)
+        )
+        return decode(raw)
+
+
+class HostTerminal:
+    """被控端终端与外设通道：终端可靠有序，外设低延迟。"""
+
+    def __init__(self, server: SignalingServer, device_code: str):
+        self._server = server
+        self._device_code = device_code
+        self._session_active = False
+        self._peripheral_handler: Callable[[dict], Any] | None = None
+        server.register_handler(device_code, self._handle)
+
+    def activate_session(self) -> None:
+        self._session_active = True
+
+    def set_peripheral_handler(self, handler: Callable[[dict], object]) -> None:
+        self._peripheral_handler = handler
+
+    def _handle(self, message: Message) -> str:
+        if message.kind == MessageKind.TERMINAL_DATA:
+            if not self._session_active:
+                return encode(Message(MessageKind.ERROR, device_code=self._device_code))
+            return encode(
+                Message(
+                    MessageKind.TERMINAL_DATA,
+                    device_code=self._device_code,
+                    payload=f"out:{message.payload}",
+                )
+            )
+        if message.kind == MessageKind.PERIPHERAL_EVENT:
+            if not self._session_active or self._peripheral_handler is None:
+                return encode(Message(MessageKind.ERROR, device_code=self._device_code))
+            result = self._peripheral_handler(json.loads(message.payload))
+            return encode(
+                Message(
+                    MessageKind.PERIPHERAL_ACK,
+                    device_code=self._device_code,
+                    payload=json.dumps(result, ensure_ascii=False),
+                )
+            )
+        return encode(Message(MessageKind.ERROR, device_code=self._device_code))
+
+
+class ControllerTerminal:
+    @staticmethod
+    def send(server: SignalingServer, device_code: str, command: str) -> Message:
+        raw = server.forward(
+            device_code,
+            Message(MessageKind.TERMINAL_DATA, device_code=device_code, payload=command),
+        )
+        return decode(raw)
+
+
+class ControllerPeripheral:
+    @staticmethod
+    def send(server: SignalingServer, device_code: str, event: dict) -> Message:
+        raw = server.forward(
+            device_code,
+            Message(
+                MessageKind.PERIPHERAL_EVENT,
+                device_code=device_code,
+                payload=json.dumps(event, ensure_ascii=False),
+            ),
         )
         return decode(raw)
