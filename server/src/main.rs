@@ -1,8 +1,10 @@
 mod protocol;
 mod signaling;
+mod store;
 
 use std::io::{BufRead, BufReader, Write};
 use std::net::{TcpListener, TcpStream};
+use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -14,7 +16,7 @@ struct HostRelay {
     answer_tx: std::sync::mpsc::Sender<String>,
 }
 
-fn handle_client(stream: TcpStream, engine: Arc<SignalingEngine>) {
+fn handle_client(stream: TcpStream, engine: Arc<SignalingEngine>, store: Arc<store::MetadataStore>) {
     let _ = stream.set_read_timeout(Some(Duration::from_millis(100)));
     let mut reader = BufReader::new(stream.try_clone().expect("clone stream"));
     let mut writer = stream.try_clone().expect("clone stream");
@@ -41,6 +43,7 @@ fn handle_client(stream: TcpStream, engine: Arc<SignalingEngine>) {
                 if let Ok(message) = decode(&trimmed) {
                     line.clear();
                     if message.kind == MessageKind::RegisterDevice {
+                        store.set_online(&message.device_code, true);
                         let (offer_tx, offer_rx) = std::sync::mpsc::channel::<String>();
                         let (answer_tx, answer_rx) = std::sync::mpsc::channel::<String>();
                         engine.register_answerer(
@@ -82,6 +85,7 @@ fn handle_client(stream: TcpStream, engine: Arc<SignalingEngine>) {
 
 fn main() {
     let engine = Arc::new(SignalingEngine::new());
+    let store = Arc::new(store::MetadataStore::open(Path::new("yuancheng-server.json")));
     let port: u16 = std::env::var("SIGNALING_PORT")
         .ok()
         .and_then(|value| value.parse().ok())
@@ -93,7 +97,8 @@ fn main() {
         match stream {
             Ok(stream) => {
                 let engine = Arc::clone(&engine);
-                std::thread::spawn(move || handle_client(stream, engine));
+                let store = Arc::clone(&store);
+                std::thread::spawn(move || handle_client(stream, engine, store));
             }
             Err(_) => {}
         }

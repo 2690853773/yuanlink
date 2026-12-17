@@ -9,6 +9,8 @@ class ControlledHost : public QObject
 
 public:
     explicit ControlledHost(const QString &deviceCode = QString(), QObject *parent = nullptr);
+
+    static QString serverAddress();
     void start();
 
 private slots:

@@ -6,4 +6,5 @@ __pycache__/
 .tools/
 server/target/
 client/build/
+yuancheng-server.json
 .scratch/*/runtime/

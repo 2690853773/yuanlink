@@ -1,8 +1,11 @@
 #include "controlledhost.h"
 
+#include <QHostAddress>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QNetworkInterface>
 #include <QSettings>
+#include <QStringList>
 #include <QUuid>
 
 ControlledHost::ControlledHost(const QString &requestedCode, QObject *parent)
@@ -24,12 +27,27 @@ ControlledHost::ControlledHost(const QString &requestedCode, QObject *parent)
     connect(&socket, &QTcpSocket::readyRead, this, &ControlledHost::onReadyRead);
 }
 
-void ControlledHost::start()
+QString ControlledHost::serverAddress()
 {
+    QSettings settings("YuanLink", "YuanLink");
+    const QString configured = settings.value("serverAddress").toString().trimmed();
+    if (!configured.isEmpty()) {
+        return configured;
+    }
+    const QString envAddress = qEnvironmentVariable("SIGNALING_SERVER").trimmed();
+    if (!envAddress.isEmpty()) {
+        return envAddress;
+    }
     const QString portText = qEnvironmentVariable("SIGNALING_PORT").isEmpty()
         ? QStringLiteral("21116")
         : qEnvironmentVariable("SIGNALING_PORT");
-    socket.connectToHost("127.0.0.1", portText.toUShort(nullptr));
+    return QStringLiteral("127.0.0.1:") + portText;
+}
+
+void ControlledHost::start()
+{
+    const QStringList parts = serverAddress().split(':');
+    socket.connectToHost(parts.at(0), parts.at(1).toUShort(nullptr));
 }
 
 void ControlledHost::onConnected()
