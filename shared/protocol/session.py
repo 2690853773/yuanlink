@@ -515,3 +515,45 @@ class FileSender:
             ),
         )
         return decode(raw)
+
+
+class ClipboardReceiver:
+    """被控端剪贴板：仅接受文本与图片，文件类型一律拒绝。"""
+
+    def __init__(self, server: SignalingServer, device_code: str):
+        self._server = server
+        self._device_code = device_code
+        self._latest: str | None = None
+        server.register_handler(device_code, self._handle)
+
+    def _handle(self, message: Message) -> str:
+        if message.kind == MessageKind.CLIPBOARD_BEGIN:
+            spec = json.loads(message.payload)
+            if spec.get("format") not in ("text", "image"):
+                return encode(Message(MessageKind.ERROR, device_code=self._device_code))
+            self._latest = spec.get("data", "")
+            return encode(Message(MessageKind.CLIPBOARD_ACK, payload="ack"))
+        return encode(Message(MessageKind.ERROR, device_code=self._device_code))
+
+    def latest(self) -> str:
+        if self._latest is None:
+            raise RuntimeError("clipboard empty")
+        return self._latest
+
+
+class ClipboardSender:
+    """主控端剪贴板：文本与图片同步，文件类型不进入通道。"""
+
+    @staticmethod
+    def send(
+        server: SignalingServer, device_code: str, format: str, mime: str, data: str
+    ) -> Message:
+        raw = server.forward(
+            device_code,
+            Message(
+                MessageKind.CLIPBOARD_BEGIN,
+                device_code=device_code,
+                payload=json.dumps({"format": format, "mime": mime, "data": data}),
+            ),
+        )
+        return decode(raw)

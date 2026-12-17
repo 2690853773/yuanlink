@@ -17,6 +17,8 @@ pub enum MessageKind {
     FileAck,
     DirBegin,
     DirAck,
+    ClipboardBegin,
+    ClipboardAck,
 }
 
 impl MessageKind {
@@ -37,6 +39,8 @@ impl MessageKind {
             MessageKind::FileAck => "file_ack",
             MessageKind::DirBegin => "dir_begin",
             MessageKind::DirAck => "dir_ack",
+            MessageKind::ClipboardBegin => "clipboard_begin",
+            MessageKind::ClipboardAck => "clipboard_ack",
         }
     }
 
@@ -56,6 +60,8 @@ impl MessageKind {
             "file_ack" => MessageKind::FileAck,
             "dir_begin" => MessageKind::DirBegin,
             "dir_ack" => MessageKind::DirAck,
+            "clipboard_begin" => MessageKind::ClipboardBegin,
+            "clipboard_ack" => MessageKind::ClipboardAck,
             _ => MessageKind::Error,
         }
     }

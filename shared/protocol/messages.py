@@ -28,6 +28,8 @@ class MessageKind(str, Enum):
     FILE_ACK = "file_ack"
     DIR_BEGIN = "dir_begin"
     DIR_ACK = "dir_ack"
+    CLIPBOARD_BEGIN = "clipboard_begin"
+    CLIPBOARD_ACK = "clipboard_ack"
 
 
 class DeviceStatus(str, Enum):
