@@ -245,3 +245,74 @@ class ControllerAuth:
         )
         result = decode(raw)
         return result.kind == MessageKind.AUTH_RESULT and result.status == DeviceStatus.ONLINE
+
+
+class ControlledHostSession:
+    """被控端授权会话：每次连接必须用户确认，同一时刻仅一个会话，不做隐蔽运行。"""
+
+    def __init__(self, server: SignalingServer, device_code: str):
+        self._server = server
+        self._device_code = device_code
+        self._state = "idle"
+        server.register_handler(device_code, self._handle)
+
+    def _handle(self, message: Message) -> str:
+        if message.kind == MessageKind.SESSION_REQUEST:
+            if self._state != "idle":
+                return encode(
+                    Message(
+                        MessageKind.SESSION_REJECT,
+                        device_code=self._device_code,
+                        status=DeviceStatus.OFFLINE,
+                        payload="session busy",
+                    )
+                )
+            self._state = "prompting"
+            return encode(Message(MessageKind.SESSION_PROMPT, device_code=self._device_code))
+        if message.kind == MessageKind.SESSION_CONFIRM:
+            if self._state != "prompting":
+                return encode(
+                    Message(
+                        MessageKind.SESSION_REJECT,
+                        device_code=self._device_code,
+                        status=DeviceStatus.OFFLINE,
+                        payload="no pending prompt",
+                    )
+                )
+            self._state = "active"
+            return encode(
+                Message(
+                    MessageKind.SESSION_ACCEPT,
+                    device_code=self._device_code,
+                    status=DeviceStatus.ONLINE,
+                )
+            )
+        if message.kind == MessageKind.SESSION_CLOSE and self._state == "active":
+            self._state = "idle"
+            return encode(Message(MessageKind.SESSION_ACCEPT, device_code=self._device_code))
+        return encode(Message(MessageKind.ERROR, device_code=self._device_code))
+
+
+class ControllerSession:
+    """主控端授权会话流程：请求 → 被控端弹窗 → 用户确认 → 会话建立。"""
+
+    @staticmethod
+    def request(server: SignalingServer, device_code: str) -> Message:
+        raw = server.forward(
+            device_code, Message(MessageKind.SESSION_REQUEST, device_code=device_code)
+        )
+        return decode(raw)
+
+    @staticmethod
+    def confirm(server: SignalingServer, device_code: str) -> Message:
+        raw = server.forward(
+            device_code, Message(MessageKind.SESSION_CONFIRM, device_code=device_code)
+        )
+        return decode(raw)
+
+    @staticmethod
+    def close(server: SignalingServer, device_code: str) -> Message:
+        raw = server.forward(
+            device_code, Message(MessageKind.SESSION_CLOSE, device_code=device_code)
+        )
+        return decode(raw)

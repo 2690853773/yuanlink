@@ -13,6 +13,12 @@ class MessageKind(str, Enum):
     KEY_EXCHANGE = "key_exchange"
     AUTH_REQUEST = "auth_request"
     AUTH_RESULT = "auth_result"
+    SESSION_REQUEST = "session_request"
+    SESSION_PROMPT = "session_prompt"
+    SESSION_CONFIRM = "session_confirm"
+    SESSION_ACCEPT = "session_accept"
+    SESSION_REJECT = "session_reject"
+    SESSION_CLOSE = "session_close"
 
 
 class DeviceStatus(str, Enum):
