@@ -715,3 +715,74 @@ class HostSecurity:
         else:
             self.record_failure()
         return ok
+
+
+class HostPrivacy:
+    """被控端隐私屏：黑屏期间连接状态保持可见。"""
+
+    def __init__(self, server: SignalingServer, device_code: str):
+        self._server = server
+        self._device_code = device_code
+        self._session_active = False
+        self._privacy_on = False
+        server.register_handler(device_code, self._handle)
+
+    def activate_session(self) -> None:
+        self._session_active = True
+
+    def _handle(self, message: Message) -> str:
+        if message.kind == MessageKind.PRIVACY_APPLY and self._session_active:
+            self._privacy_on = True
+            return encode(Message(MessageKind.PRIVACY_APPLIED, device_code=self._device_code))
+        if message.kind == MessageKind.PRIVACY_RELEASE and self._session_active:
+            self._privacy_on = False
+            return encode(Message(MessageKind.PRIVACY_RELEASED, device_code=self._device_code))
+        if message.kind == MessageKind.DESKTOP_REQUEST:
+            if not self._session_active:
+                return encode(Message(MessageKind.ERROR, device_code=self._device_code))
+            if self._privacy_on:
+                return encode(Message(MessageKind.PRIVACY_APPLIED, device_code=self._device_code))
+            return encode(
+                Message(MessageKind.DESKTOP_FRAME, device_code=self._device_code, payload="frame:visible")
+            )
+        if message.kind == MessageKind.SESSION_STATUS:
+            return encode(
+                Message(
+                    MessageKind.SESSION_STATUS,
+                    device_code=self._device_code,
+                    status=DeviceStatus.ONLINE if self._session_active else DeviceStatus.OFFLINE,
+                )
+            )
+        return encode(Message(MessageKind.ERROR, device_code=self._device_code))
+
+
+class ControllerPrivacy:
+    """主控端隐私屏控制。"""
+
+    @staticmethod
+    def apply(server: SignalingServer, device_code: str) -> bool:
+        raw = server.forward(
+            device_code, Message(MessageKind.PRIVACY_APPLY, device_code=device_code)
+        )
+        return decode(raw).kind == MessageKind.PRIVACY_APPLIED
+
+    @staticmethod
+    def release(server: SignalingServer, device_code: str) -> bool:
+        raw = server.forward(
+            device_code, Message(MessageKind.PRIVACY_RELEASE, device_code=device_code)
+        )
+        return decode(raw).kind == MessageKind.PRIVACY_RELEASED
+
+    @staticmethod
+    def fetch_frame(server: SignalingServer, device_code: str) -> Message:
+        raw = server.forward(
+            device_code, Message(MessageKind.DESKTOP_REQUEST, device_code=device_code)
+        )
+        return decode(raw)
+
+    @staticmethod
+    def fetch_status(server: SignalingServer, device_code: str) -> Message:
+        raw = server.forward(
+            device_code, Message(MessageKind.SESSION_STATUS, device_code=device_code)
+        )
+        return decode(raw)

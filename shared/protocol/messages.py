@@ -32,6 +32,11 @@ class MessageKind(str, Enum):
     CLIPBOARD_ACK = "clipboard_ack"
     CONNECT_PROBE = "connect_probe"
     CONNECT_PROBE_RESULT = "connect_probe_result"
+    PRIVACY_APPLY = "privacy_apply"
+    PRIVACY_RELEASE = "privacy_release"
+    PRIVACY_APPLIED = "privacy_applied"
+    PRIVACY_RELEASED = "privacy_released"
+    SESSION_STATUS = "session_status"
 
 
 class DeviceStatus(str, Enum):
