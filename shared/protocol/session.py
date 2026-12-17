@@ -316,3 +316,72 @@ class ControllerSession:
             device_code, Message(MessageKind.SESSION_CLOSE, device_code=device_code)
         )
         return decode(raw)
+
+
+INPUT_PAYLOAD_LIMIT = 2048
+
+
+class ControlledDesktop:
+    """被控端桌面通道：画面请求与输入事件，会话激活后才放行。"""
+
+    def __init__(self, server: SignalingServer, device_code: str):
+        self._server = server
+        self._device_code = device_code
+        self._active = False
+        self._frame_handler: Callable[[Message], str] | None = None
+        self._input_handler: Callable[[str], str] | None = None
+        server.register_handler(device_code, self._handle)
+
+    def activate(self) -> None:
+        self._active = True
+
+    def deactivate(self) -> None:
+        self._active = False
+
+    def set_frame_handler(self, handler: Callable[[Message], str]) -> None:
+        self._frame_handler = handler
+
+    def set_input_handler(self, handler: Callable[[str], str]) -> None:
+        self._input_handler = handler
+
+    def _handle(self, message: Message) -> str:
+        if message.kind == MessageKind.DESKTOP_REQUEST:
+            if not self._active or self._frame_handler is None:
+                return encode(Message(MessageKind.ERROR, device_code=self._device_code))
+            return encode(
+                Message(
+                    MessageKind.DESKTOP_FRAME,
+                    device_code=self._device_code,
+                    payload=self._frame_handler(message),
+                )
+            )
+        if message.kind == MessageKind.DESKTOP_INPUT:
+            if not self._active or self._input_handler is None:
+                return encode(Message(MessageKind.ERROR, device_code=self._device_code))
+            payload = message.payload
+            if len(payload) > INPUT_PAYLOAD_LIMIT:
+                return encode(Message(MessageKind.ERROR, device_code=self._device_code))
+            self._input_handler(payload)
+            return encode(Message(MessageKind.DESKTOP_INPUT, device_code=self._device_code, payload="ack"))
+        return encode(Message(MessageKind.ERROR, device_code=self._device_code))
+
+
+class ControllerDesktop:
+    """主控端桌面通道：请求画面、发送输入事件。"""
+
+    @staticmethod
+    def request_frame(server: SignalingServer, device_code: str) -> Message:
+        raw = server.forward(
+            device_code,
+            Message(MessageKind.DESKTOP_REQUEST, device_code=device_code, nonce="frame-request"),
+        )
+        return decode(raw)
+
+    @staticmethod
+    def send_input(server: SignalingServer, device_code: str, event: dict) -> Message:
+        payload = json.dumps(event, ensure_ascii=False)
+        raw = server.forward(
+            device_code,
+            Message(MessageKind.DESKTOP_INPUT, device_code=device_code, payload=payload),
+        )
+        return decode(raw)

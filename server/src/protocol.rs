@@ -8,6 +8,9 @@ pub enum MessageKind {
     Offer,
     Answer,
     Error,
+    DesktopRequest,
+    DesktopFrame,
+    DesktopInput,
 }
 
 impl MessageKind {
@@ -19,6 +22,9 @@ impl MessageKind {
             MessageKind::Offer => "offer",
             MessageKind::Answer => "answer",
             MessageKind::Error => "error",
+            MessageKind::DesktopRequest => "desktop_request",
+            MessageKind::DesktopFrame => "desktop_frame",
+            MessageKind::DesktopInput => "desktop_input",
         }
     }
 
@@ -29,6 +35,9 @@ impl MessageKind {
             "device_status" => MessageKind::DeviceStatus,
             "offer" => MessageKind::Offer,
             "answer" => MessageKind::Answer,
+            "desktop_request" => MessageKind::DesktopRequest,
+            "desktop_frame" => MessageKind::DesktopFrame,
+            "desktop_input" => MessageKind::DesktopInput,
             _ => MessageKind::Error,
         }
     }

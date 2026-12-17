@@ -19,6 +19,9 @@ class MessageKind(str, Enum):
     SESSION_ACCEPT = "session_accept"
     SESSION_REJECT = "session_reject"
     SESSION_CLOSE = "session_close"
+    DESKTOP_REQUEST = "desktop_request"
+    DESKTOP_FRAME = "desktop_frame"
+    DESKTOP_INPUT = "desktop_input"
 
 
 class DeviceStatus(str, Enum):
