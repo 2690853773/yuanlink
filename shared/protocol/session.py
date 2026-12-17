@@ -1,3 +1,6 @@
+import base64
+import hashlib
+import hmac
 import json
 import secrets
 from dataclasses import dataclass
@@ -16,6 +19,7 @@ from shared.protocol.messages import (
 DEVICE_CODE_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"
 DEVICE_CODE_LENGTH = 12
 DEFAULT_IDENTITY_PATH = Path(".yuancheng/controlled-host/identity.json")
+TEMPORARY_PASSWORD_BYTES = 12
 
 
 @dataclass(frozen=True)
@@ -34,10 +38,18 @@ class DeviceIdentity:
         return cls(device_code)
 
 
+class TemporaryPasswordPolicy:
+    """临时密码：每次启动随机生成，仅存在于被控端内存。"""
+
+    def generate(self) -> str:
+        return secrets.token_urlsafe(TEMPORARY_PASSWORD_BYTES)
+
+
 class SignalingServer:
     def __init__(self):
         self._status: dict[str, DeviceStatus] = {}
         self._answerers: dict[str, Callable[[str], str]] = {}
+        self._handlers: dict[str, Callable[[Message], str]] = {}
 
     def handle(self, raw: str) -> str:
         message = decode(raw)
@@ -57,6 +69,15 @@ class SignalingServer:
 
     def register_answerer(self, device_code: str, answerer: Callable[[str], str]) -> None:
         self._answerers[device_code] = answerer
+
+    def register_handler(self, device_code: str, handler: Callable[[Message], str]) -> None:
+        self._handlers[device_code] = handler
+
+    def forward(self, device_code: str, message: Message) -> str:
+        handler = self._handlers.get(device_code)
+        if handler is None:
+            return encode(Message(MessageKind.ERROR, device_code=device_code))
+        return handler(message)
 
 
 @dataclass(frozen=True)
@@ -115,3 +136,112 @@ class Controller:
             answer_sdp=answer.sdp,
             established=answer.kind == MessageKind.ANSWER and bool(answer.sdp),
         )
+
+
+_DH_PRIME = (1 << 521) - 1
+_DH_GENERATOR = 2
+
+
+class E2EHandshake:
+    """端到端密钥协商参考实现：私钥不出端，共钥经信令交换后会话密钥仅在两端。"""
+
+    def __init__(self, role: str):
+        self.role = role
+        self._private = secrets.randbelow(_DH_PRIME - 2) + 2
+
+    @property
+    def public(self) -> str:
+        return format(pow(_DH_GENERATOR, self._private, _DH_PRIME), "x")
+
+    def derive(self, remote_public: str) -> str:
+        shared = pow(int(remote_public, 16), self._private, _DH_PRIME)
+        return hashlib.sha256(shared.to_bytes(256, "big")).hexdigest()
+
+    def encrypt(self, key: str, plaintext: str) -> str:
+        xored = self._xor(key, plaintext.encode())
+        return base64.b64encode(xored).decode()
+
+    def decrypt(self, key: str, ciphertext: str) -> str:
+        return self._xor(key, base64.b64decode(ciphertext)).decode()
+
+    def _xor(self, key: str, data: bytes) -> bytes:
+        counter = 0
+        output = bytearray()
+        while len(output) < len(data):
+            block = hmac.new(key.encode(), str(counter).encode(), hashlib.sha256).digest()
+            output.extend(block)
+            counter += 1
+        stream = bytes(output)
+        return bytes(left ^ right for left, right in zip(data, stream))
+
+
+class ControlledHostAuth:
+    """被控端：本地校验接入密码，服务端只转发密文。"""
+
+    def __init__(self, server: SignalingServer, device_code: str):
+        self._server = server
+        self._device_code = device_code
+        self.temporary_password = TemporaryPasswordPolicy().generate()
+        self._handshake: Optional[E2EHandshake] = None
+        self._key: Optional[str] = None
+        self._used_nonces: set[str] = set()
+        server.register_handler(device_code, self._handle)
+
+    def _handle(self, message: Message) -> str:
+        if message.kind == MessageKind.KEY_EXCHANGE:
+            self._handshake = E2EHandshake("host")
+            self._key = self._handshake.derive(message.payload)
+            return encode(Message(MessageKind.KEY_EXCHANGE, payload=self._handshake.public))
+        if (
+            message.kind == MessageKind.AUTH_REQUEST
+            and self._key is not None
+            and self._handshake is not None
+        ):
+            body = json.loads(self._handshake.decrypt(self._key, message.payload))
+            password = body.get("password", "")
+            nonce = body.get("nonce", "")
+            ok = password == self.temporary_password and nonce not in self._used_nonces
+            if ok:
+                self._used_nonces.add(nonce)
+            return encode(
+                Message(
+                    MessageKind.AUTH_RESULT,
+                    device_code=self._device_code,
+                    status=DeviceStatus.ONLINE if ok else DeviceStatus.OFFLINE,
+                    nonce=nonce,
+                )
+            )
+        return encode(Message(MessageKind.ERROR, device_code=self._device_code))
+
+
+class ControllerAuth:
+    """主控端：完成密钥协商后经加密通道提交接入密码。"""
+
+    def __init__(self, server: SignalingServer, device_code: str, password: str):
+        self._server = server
+        self._device_code = device_code
+        self._password = password
+
+    def start(self) -> bool:
+        handshake = E2EHandshake("controller")
+        reply = decode(
+            self._server.forward(
+                self._device_code, Message(MessageKind.KEY_EXCHANGE, payload=handshake.public)
+            )
+        )
+        if reply.kind != MessageKind.KEY_EXCHANGE:
+            return False
+        key = handshake.derive(reply.payload)
+        nonce = secrets.token_hex(8)
+        body = json.dumps({"password": self._password, "nonce": nonce})
+        raw = self._server.forward(
+            self._device_code,
+            Message(
+                MessageKind.AUTH_REQUEST,
+                device_code=self._device_code,
+                nonce=nonce,
+                payload=handshake.encrypt(key, body),
+            ),
+        )
+        result = decode(raw)
+        return result.kind == MessageKind.AUTH_RESULT and result.status == DeviceStatus.ONLINE

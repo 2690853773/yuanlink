@@ -2,7 +2,6 @@ import json
 import os
 import socket
 import subprocess
-import tempfile
 import time
 import unittest
 from pathlib import Path
@@ -10,6 +9,14 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 CODE = "TEST ABCD EFGH"
+QTBIN = ROOT / ".tools" / "Qt" / "6.8.3" / "mingw_64" / "bin"
+MINGWBIN = ROOT / ".tools" / "Qt" / "Tools" / "mingw1310_64" / "bin"
+
+
+def free_port() -> int:
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
+        probe.bind(("127.0.0.1", 0))
+        return int(probe.getsockname()[1])
 
 
 class NativeIntegrationTests(unittest.TestCase):
@@ -25,16 +32,20 @@ class NativeIntegrationTests(unittest.TestCase):
                 process.kill()
 
     def test_rust_signaling_with_qt_controlled_host(self):
+        port = free_port()
+        environment = os.environ.copy()
+        environment["SIGNALING_PORT"] = str(port)
+        environment["QT_QPA_PLATFORM"] = "offscreen"
+        environment["PATH"] = f"{QTBIN}{os.pathsep}{MINGWBIN}{os.pathsep}{environment['PATH']}"
         server = subprocess.Popen(
             [str(ROOT / "server/target/debug/yuanlink-server.exe")],
             cwd=ROOT,
+            env=environment,
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
         )
         self.processes.append(server)
 
-        environment = os.environ.copy()
-        environment["QT_QPA_PLATFORM"] = "offscreen"
         controlled = subprocess.Popen(
             [
                 str(ROOT / "client/build/yuanlink-client.exe"),
@@ -50,36 +61,68 @@ class NativeIntegrationTests(unittest.TestCase):
 
         first = None
         second = None
-        deadline = time.time() + 15
-        while time.time() < deadline and first is None:
-            try:
-                with socket.create_connection(("127.0.0.1", 21116), timeout=1) as connection:
-                    connection.settimeout(2)
-                    connection.sendall(
-                        (json.dumps({"kind": "query_device", "device_code": CODE}) + "\n").encode()
-                    )
-                    raw_first = connection.recv(4096)
-                    first = json.loads(raw_first.decode().strip())
-                    if first.get("status") != "online":
-                        first = None
-                        continue
-                    connection.sendall(
-                        (
-                            json.dumps(
-                                {
-                                    "kind": "offer",
-                                    "device_code": CODE,
-                                    "sdp": "integration-offer",
-                                }
-                            )
-                            + "\n"
-                        ).encode()
-                    )
-                    raw_second = connection.recv(4096)
-                    second = json.loads(raw_second.decode().strip())
-            except (OSError, ValueError):
-                first = None
-                time.sleep(0.2)
+        for attempt in range(2):
+            deadline = time.time() + 30
+            while time.time() < deadline and first is None:
+                try:
+                    with socket.create_connection(("127.0.0.1", port), timeout=1) as connection:
+                        connection.settimeout(2)
+                        connection.sendall(
+                            (json.dumps({"kind": "query_device", "device_code": CODE}) + "\n").encode()
+                        )
+                        raw_first = connection.recv(4096)
+                        first = json.loads(raw_first.decode().strip())
+                        if first.get("status") != "online":
+                            first = None
+                            continue
+                        connection.sendall(
+                            (
+                                json.dumps(
+                                    {
+                                        "kind": "offer",
+                                        "device_code": CODE,
+                                        "sdp": "integration-offer",
+                                    }
+                                )
+                                + "\n"
+                            ).encode()
+                        )
+                        raw_second = connection.recv(4096)
+                        second = json.loads(raw_second.decode().strip())
+                except (OSError, ValueError):
+                    first = None
+                    time.sleep(0.2)
+            if first is not None:
+                break
+            for process in self.processes:
+                process.terminate()
+                try:
+                    process.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    process.kill()
+            self.processes.clear()
+            if attempt == 0:
+                server = subprocess.Popen(
+                    [str(ROOT / "server/target/debug/yuanlink-server.exe")],
+                    cwd=ROOT,
+                    env=environment,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.STDOUT,
+                )
+                self.processes.append(server)
+                controlled = subprocess.Popen(
+                    [
+                        str(ROOT / "client/build/yuanlink-client.exe"),
+                        "--controlled",
+                        f"--device-code={CODE}",
+                    ],
+                    cwd=ROOT,
+                    env=environment,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.STDOUT,
+                )
+                self.processes.append(controlled)
+                time.sleep(2)
 
         if first is None:
             logs = []

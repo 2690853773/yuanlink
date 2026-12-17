@@ -1,5 +1,5 @@
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import Enum
 
 
@@ -10,6 +10,9 @@ class MessageKind(str, Enum):
     OFFER = "offer"
     ANSWER = "answer"
     ERROR = "error"
+    KEY_EXCHANGE = "key_exchange"
+    AUTH_REQUEST = "auth_request"
+    AUTH_RESULT = "auth_result"
 
 
 class DeviceStatus(str, Enum):
@@ -23,6 +26,8 @@ class Message:
     device_code: str = ""
     status: DeviceStatus | None = None
     sdp: str = ""
+    nonce: str = ""
+    payload: str = ""
 
 
 def encode(message: Message) -> str:
@@ -32,6 +37,8 @@ def encode(message: Message) -> str:
             "device_code": message.device_code,
             "status": message.status.value if message.status else None,
             "sdp": message.sdp,
+            "nonce": message.nonce,
+            "payload": message.payload,
         },
         ensure_ascii=False,
     )
@@ -45,4 +52,6 @@ def decode(raw: str) -> Message:
         device_code=payload.get("device_code", ""),
         status=DeviceStatus(status) if status else None,
         sdp=payload.get("sdp", ""),
+        nonce=payload.get("nonce", ""),
+        payload=payload.get("payload", ""),
     )

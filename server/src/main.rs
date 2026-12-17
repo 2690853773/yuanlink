@@ -82,8 +82,12 @@ fn handle_client(stream: TcpStream, engine: Arc<SignalingEngine>) {
 
 fn main() {
     let engine = Arc::new(SignalingEngine::new());
-    let listener = TcpListener::bind("127.0.0.1:21116").expect("bind signaling port");
-    println!("YuanLink signaling server listening on 127.0.0.1:21116");
+    let port: u16 = std::env::var("SIGNALING_PORT")
+        .ok()
+        .and_then(|value| value.parse().ok())
+        .unwrap_or(21116);
+    let listener = TcpListener::bind(("127.0.0.1", port)).expect("bind signaling port");
+    println!("YuanLink signaling server listening on 127.0.0.1:{port}");
 
     for stream in listener.incoming() {
         match stream {

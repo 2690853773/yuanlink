@@ -26,7 +26,10 @@ ControlledHost::ControlledHost(const QString &requestedCode, QObject *parent)
 
 void ControlledHost::start()
 {
-    socket.connectToHost("127.0.0.1", 21116);
+    const QString portText = qEnvironmentVariable("SIGNALING_PORT").isEmpty()
+        ? QStringLiteral("21116")
+        : qEnvironmentVariable("SIGNALING_PORT");
+    socket.connectToHost("127.0.0.1", portText.toUShort(nullptr));
 }
 
 void ControlledHost::onConnected()
