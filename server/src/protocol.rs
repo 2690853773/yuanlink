@@ -11,6 +11,12 @@ pub enum MessageKind {
     DesktopRequest,
     DesktopFrame,
     DesktopInput,
+    FileBegin,
+    FileChunk,
+    FileEnd,
+    FileAck,
+    DirBegin,
+    DirAck,
 }
 
 impl MessageKind {
@@ -25,6 +31,12 @@ impl MessageKind {
             MessageKind::DesktopRequest => "desktop_request",
             MessageKind::DesktopFrame => "desktop_frame",
             MessageKind::DesktopInput => "desktop_input",
+            MessageKind::FileBegin => "file_begin",
+            MessageKind::FileChunk => "file_chunk",
+            MessageKind::FileEnd => "file_end",
+            MessageKind::FileAck => "file_ack",
+            MessageKind::DirBegin => "dir_begin",
+            MessageKind::DirAck => "dir_ack",
         }
     }
 
@@ -38,6 +50,12 @@ impl MessageKind {
             "desktop_request" => MessageKind::DesktopRequest,
             "desktop_frame" => MessageKind::DesktopFrame,
             "desktop_input" => MessageKind::DesktopInput,
+            "file_begin" => MessageKind::FileBegin,
+            "file_chunk" => MessageKind::FileChunk,
+            "file_end" => MessageKind::FileEnd,
+            "file_ack" => MessageKind::FileAck,
+            "dir_begin" => MessageKind::DirBegin,
+            "dir_ack" => MessageKind::DirAck,
             _ => MessageKind::Error,
         }
     }

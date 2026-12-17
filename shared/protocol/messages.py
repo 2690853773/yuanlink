@@ -22,6 +22,12 @@ class MessageKind(str, Enum):
     DESKTOP_REQUEST = "desktop_request"
     DESKTOP_FRAME = "desktop_frame"
     DESKTOP_INPUT = "desktop_input"
+    FILE_BEGIN = "file_begin"
+    FILE_CHUNK = "file_chunk"
+    FILE_END = "file_end"
+    FILE_ACK = "file_ack"
+    DIR_BEGIN = "dir_begin"
+    DIR_ACK = "dir_ack"
 
 
 class DeviceStatus(str, Enum):

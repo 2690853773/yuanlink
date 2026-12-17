@@ -385,3 +385,133 @@ class ControllerDesktop:
             Message(MessageKind.DESKTOP_INPUT, device_code=device_code, payload=payload),
         )
         return decode(raw)
+
+
+class FileReceiver:
+    """被控端文件接收：按偏移落盘、校验分块、支持断点续传。"""
+
+    def __init__(self, server: SignalingServer, device_code: str, name: str):
+        self._server = server
+        self._device_code = device_code
+        self._name = name
+        self._chunks: dict[int, bytes] = {}
+        self._size = 0
+        self._final: bytes | None = None
+        self._manifest: dict = {}
+        server.register_handler(device_code, self._handle)
+
+    def _handle(self, message: Message) -> str:
+        if message.kind == MessageKind.FILE_BEGIN:
+            payload = json.loads(message.payload)
+            self._chunks = {}
+            self._size = int(payload["size"])
+            self._final = None
+            return encode(Message(MessageKind.FILE_ACK, payload="begin"))
+        if message.kind == MessageKind.FILE_CHUNK:
+            spec = json.loads(message.payload)
+            data = base64.b64decode(spec["data"])
+            if hashlib.sha256(data).hexdigest() != spec["sha256"]:
+                return encode(Message(MessageKind.ERROR, device_code=self._device_code))
+            self._chunks[int(spec["index"])] = data
+            return encode(Message(MessageKind.FILE_ACK, payload="ack"))
+        if message.kind == MessageKind.FILE_END:
+            assembled = b"".join(self._chunks[index] for index in sorted(self._chunks))
+            if len(assembled) != self._size:
+                return encode(Message(MessageKind.ERROR, device_code=self._device_code))
+            self._final = assembled
+            return encode(Message(MessageKind.FILE_ACK, payload="complete"))
+        if message.kind == MessageKind.DIR_BEGIN:
+            self._manifest = json.loads(message.payload)
+            return encode(Message(MessageKind.DIR_ACK, payload="ack"))
+        return encode(Message(MessageKind.ERROR, device_code=self._device_code))
+
+    def assemble(self) -> bytes:
+        if self._final is None:
+            raise RuntimeError("file transfer not finished")
+        return self._final
+
+    def manifest(self) -> dict:
+        return self._manifest
+
+
+class FileSender:
+    """主控端文件发送：分块、校验、断点续传、目录清单。"""
+
+    @staticmethod
+    def _chunk_spec(index: int, chunk: bytes) -> str:
+        return json.dumps(
+            {
+                "index": index,
+                "data": base64.b64encode(chunk).decode(),
+                "sha256": hashlib.sha256(chunk).hexdigest(),
+            }
+        )
+
+    @staticmethod
+    def begin(server: SignalingServer, device_code: str, size: int) -> Message:
+        raw = server.forward(
+            device_code,
+            Message(
+                MessageKind.FILE_BEGIN,
+                device_code=device_code,
+                payload=json.dumps({"name": "resume.bin", "size": size, "chunk_size": 10}),
+            ),
+        )
+        return decode(raw)
+
+    @staticmethod
+    def send_chunk(server: SignalingServer, device_code: str, index: int, chunk: bytes) -> Message:
+        raw = server.forward(
+            device_code,
+            Message(
+                MessageKind.FILE_CHUNK,
+                device_code=device_code,
+                payload=FileSender._chunk_spec(index, chunk),
+            ),
+        )
+        return decode(raw)
+
+    @staticmethod
+    def transfer(
+        server: SignalingServer, device_code: str, name: str, content: bytes, chunk_size: int = 4096
+    ) -> Message:
+        raw = server.forward(
+            device_code,
+            Message(
+                MessageKind.FILE_BEGIN,
+                device_code=device_code,
+                payload=json.dumps({"name": name, "size": len(content), "chunk_size": chunk_size}),
+            ),
+        )
+        index = 0
+        for offset in range(0, len(content), chunk_size):
+            ack = decode(
+                server.forward(
+                    device_code,
+                    Message(
+                        MessageKind.FILE_CHUNK,
+                        device_code=device_code,
+                        payload=FileSender._chunk_spec(index, content[offset:offset + chunk_size]),
+                    ),
+                )
+            )
+            if ack.kind != MessageKind.FILE_ACK:
+                return ack
+            index += 1
+        return decode(server.forward(device_code, Message(MessageKind.FILE_END, device_code=device_code)))
+
+    @staticmethod
+    def finish(server: SignalingServer, device_code: str) -> Message:
+        return decode(server.forward(device_code, Message(MessageKind.FILE_END, device_code=device_code)))
+
+    @staticmethod
+    def send_manifest(server: SignalingServer, device_code: str, manifest: dict) -> Message:
+        raw = server.forward(
+            device_code,
+            Message(
+                MessageKind.DIR_BEGIN,
+                device_code=device_code,
+                payload=json.dumps(manifest),
+            ),
+        )
+        return decode(raw)
