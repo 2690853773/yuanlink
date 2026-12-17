@@ -30,6 +30,8 @@ class MessageKind(str, Enum):
     DIR_ACK = "dir_ack"
     CLIPBOARD_BEGIN = "clipboard_begin"
     CLIPBOARD_ACK = "clipboard_ack"
+    CONNECT_PROBE = "connect_probe"
+    CONNECT_PROBE_RESULT = "connect_probe_result"
 
 
 class DeviceStatus(str, Enum):

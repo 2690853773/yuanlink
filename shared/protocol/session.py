@@ -557,3 +557,48 @@ class ClipboardSender:
             ),
         )
         return decode(raw)
+
+
+@dataclass(frozen=True)
+class ConnectionSession:
+    """连接会话：direct 优先、relay 兜底，generation 用于 ICE restart 计数。"""
+
+    mode: str
+    alive: bool
+    generation: int
+
+
+class HostNetwork:
+    """被控端网络条件：直连可达性（真实实现由 libwebrtc ICE 探测）。"""
+
+    def __init__(self, server: SignalingServer, device_code: str, reachable: bool = True):
+        self._reachable = reachable
+        server.register_handler(device_code, self._handle)
+
+    def set_reachable(self, reachable: bool) -> None:
+        self._reachable = reachable
+
+    def _handle(self, message: Message) -> str:
+        if message.kind == MessageKind.CONNECT_PROBE:
+            payload = "reachable" if self._reachable else "unreachable"
+            return encode(Message(MessageKind.CONNECT_PROBE_RESULT, payload=payload))
+        return encode(Message(MessageKind.ERROR))
+
+
+class ControllerConnection:
+    """主控端连接策略：直连优先，失败走中继；ICE restart 重新协商。"""
+
+    @staticmethod
+    def connect(server: SignalingServer, device_code: str) -> ConnectionSession:
+        probe = decode(
+            server.forward(device_code, Message(MessageKind.CONNECT_PROBE, device_code=device_code))
+        )
+        reachable = probe.payload == "reachable"
+        return ConnectionSession(mode="direct" if reachable else "relay", alive=True, generation=1)
+
+    @staticmethod
+    def restart(server: SignalingServer, device_code: str, previous: ConnectionSession) -> ConnectionSession:
+        session = ControllerConnection.connect(server, device_code)
+        return ConnectionSession(
+            mode=session.mode, alive=session.alive, generation=previous.generation + 1
+        )

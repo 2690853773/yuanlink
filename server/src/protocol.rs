@@ -19,6 +19,8 @@ pub enum MessageKind {
     DirAck,
     ClipboardBegin,
     ClipboardAck,
+    ConnectProbe,
+    ConnectProbeResult,
 }
 
 impl MessageKind {
@@ -41,6 +43,8 @@ impl MessageKind {
             MessageKind::DirAck => "dir_ack",
             MessageKind::ClipboardBegin => "clipboard_begin",
             MessageKind::ClipboardAck => "clipboard_ack",
+            MessageKind::ConnectProbe => "connect_probe",
+            MessageKind::ConnectProbeResult => "connect_probe_result",
         }
     }
 
@@ -62,6 +66,8 @@ impl MessageKind {
             "dir_ack" => MessageKind::DirAck,
             "clipboard_begin" => MessageKind::ClipboardBegin,
             "clipboard_ack" => MessageKind::ClipboardAck,
+            "connect_probe" => MessageKind::ConnectProbe,
+            "connect_probe_result" => MessageKind::ConnectProbeResult,
             _ => MessageKind::Error,
         }
     }
