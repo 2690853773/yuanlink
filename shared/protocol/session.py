@@ -602,3 +602,48 @@ class ControllerConnection:
         return ConnectionSession(
             mode=session.mode, alive=session.alive, generation=previous.generation + 1
         )
+
+
+class AccountService:
+    """可选账号：邮箱/手机验证码注册，设备自愿绑定，无好友系统。"""
+
+    def __init__(self):
+        self._accounts: dict[str, dict] = {}
+        self._devices: dict[str, str] = {}
+        self._settings: dict[str, dict] = {}
+
+    def register(self, identifier: str, code: str) -> str:
+        if not identifier or not code:
+            raise ValueError("identifier and code required")
+        token = secrets.token_urlsafe(16)
+        self._accounts[identifier] = {"token": token, "verified": False}
+        return token
+
+    def verify(self, identifier: str, token: str) -> bool:
+        account = self._accounts.get(identifier)
+        return account is not None and account["token"] == token and not account["verified"] and (
+            account.update({"verified": True}) or True
+        )
+
+    def bind_device(self, identifier: str, device_code: str) -> None:
+        if identifier not in self._accounts or self._accounts[identifier]["verified"] is False:
+            raise ValueError("account must be verified")
+        if device_code in self._devices:
+            raise ValueError("device already bound")
+        self._devices[device_code] = identifier
+        self._accounts[identifier].setdefault("devices", []).append(device_code)
+
+    def unbind_device(self, identifier: str, device_code: str) -> None:
+        if self._devices.get(device_code) != identifier:
+            raise ValueError("device not bound to account")
+        del self._devices[device_code]
+        self._accounts[identifier]["devices"].remove(device_code)
+
+    def list_devices(self, identifier: str) -> list:
+        return list(self._accounts.get(identifier, {}).get("devices", []))
+
+    def sync_settings(self, identifier: str, settings: dict) -> None:
+        self._settings[identifier] = settings
+
+    def settings(self, identifier: str) -> dict:
+        return self._settings.get(identifier, {})
