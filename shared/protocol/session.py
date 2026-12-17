@@ -217,10 +217,11 @@ class ControlledHostAuth:
 class ControllerAuth:
     """主控端：完成密钥协商后经加密通道提交接入密码。"""
 
-    def __init__(self, server: SignalingServer, device_code: str, password: str):
+    def __init__(self, server: SignalingServer, device_code: str, password: str, requester: str = "anonymous"):
         self._server = server
         self._device_code = device_code
         self._password = password
+        self._requester = requester
 
     def start(self) -> bool:
         handshake = E2EHandshake("controller")
@@ -233,7 +234,7 @@ class ControllerAuth:
             return False
         key = handshake.derive(reply.payload)
         nonce = secrets.token_hex(8)
-        body = json.dumps({"password": self._password, "nonce": nonce})
+        body = json.dumps({"password": self._password, "nonce": nonce, "requester": self._requester})
         raw = self._server.forward(
             self._device_code,
             Message(
@@ -647,3 +648,70 @@ class AccountService:
 
     def settings(self, identifier: str) -> dict:
         return self._settings.get(identifier, {})
+
+
+BACKOFF_CAP_SECONDS = 3600
+
+
+def backoff_delay(attempts: int) -> int:
+    """指数退避：第 n 次失败后等待 2^n 秒，封顶 BACKOFF_CAP_SECONDS。"""
+    return min(2 ** max(attempts, 0), BACKOFF_CAP_SECONDS)
+
+
+class HostSecurity:
+    """被控端安全策略：临时密码 + 无人值守固定密码 + 白名单 + 指数退避。"""
+
+    def __init__(self, server: SignalingServer, device_code: str):
+        self._server = server
+        self._device_code = device_code
+        self.temporary_password = TemporaryPasswordPolicy().generate()
+        self.unattended_password: str | None = None
+        self.allowed_requesters: set[str] = set()
+        self.failed_attempts = 0
+        self._handshake: E2EHandshake | None = None
+        self._key: str | None = None
+        self._used_nonces: set[str] = set()
+        server.register_handler(device_code, self._handle)
+
+    def enable_unattended(self, password: str) -> None:
+        self.unattended_password = password
+
+    def allow_requester(self, requester: str) -> None:
+        self.allowed_requesters.add(requester)
+
+    def record_failure(self) -> None:
+        self.failed_attempts += 1
+
+    def record_success(self) -> None:
+        self.failed_attempts = 0
+
+    def _handle(self, message: Message) -> str:
+        if message.kind == MessageKind.KEY_EXCHANGE:
+            self._handshake = E2EHandshake("host")
+            self._key = self._handshake.derive(message.payload)
+            return encode(Message(MessageKind.KEY_EXCHANGE, payload=self._handshake.public))
+        if message.kind == MessageKind.AUTH_REQUEST and self._key is not None and self._handshake is not None:
+            body = json.loads(self._handshake.decrypt(self._key, message.payload))
+            return encode(
+                Message(
+                    MessageKind.AUTH_RESULT,
+                    device_code=self._device_code,
+                    status=DeviceStatus.ONLINE if self.handle_auth_request(body) else DeviceStatus.OFFLINE,
+                )
+            )
+        return encode(Message(MessageKind.ERROR, device_code=self._device_code))
+
+    def handle_auth_request(self, body: dict) -> bool:
+        requester = body.get("requester", "")
+        if self.allowed_requesters and requester not in self.allowed_requesters:
+            self.record_failure()
+            return False
+        nonce = body.get("nonce", "")
+        password = body.get("password", "")
+        ok = password in (self.temporary_password, self.unattended_password) and nonce not in self._used_nonces
+        if ok:
+            self._used_nonces.add(nonce)
+            self.record_success()
+        else:
+            self.record_failure()
+        return ok
