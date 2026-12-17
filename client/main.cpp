@@ -2,8 +2,10 @@
 #include "mainwindow.h"
 
 #include <QApplication>
+#include <QCoreApplication>
 #include <QSettings>
 #include <QStringList>
+#include <QTimer>
 
 int main(int argc, char *argv[])
 {
@@ -20,6 +22,12 @@ int main(int argc, char *argv[])
         host.start();
         QSettings settings("YuanLink", "YuanLink");
         qInfo().noquote() << "设备码:" << settings.value("deviceCode").toString();
+        return app.exec();
+    }
+    if (app.arguments().contains("--smoke")) {
+        MainWindow window;
+        window.show();
+        QTimer::singleShot(500, &app, [] { QCoreApplication::exit(0); });
         return app.exec();
     }
     MainWindow window;

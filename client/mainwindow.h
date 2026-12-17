@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QCloseEvent>
+#include <QLabel>
 #include <QListWidget>
 #include <QMainWindow>
 #include <QPushButton>
@@ -25,4 +26,5 @@ private:
     QPushButton *connectButton;
     QWidget *rightPane;
     QLineEdit *codeEdit;
+    QLabel *statusLabel;
 };
