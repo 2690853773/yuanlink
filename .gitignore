@@ -3,4 +3,7 @@ __pycache__/
 *.py[cod]
 .mypy_cache/
 .yuancheng/
+.tools/
+server/target/
+client/build/
 .scratch/*/runtime/
