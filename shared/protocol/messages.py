@@ -40,6 +40,8 @@ class MessageKind(str, Enum):
     TERMINAL_DATA = "terminal_data"
     PERIPHERAL_EVENT = "peripheral_event"
     PERIPHERAL_ACK = "peripheral_ack"
+    BATCH_BEGIN = "batch_begin"
+    BATCH_ACK = "batch_ack"
 
 
 class DeviceStatus(str, Enum):

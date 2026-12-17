@@ -851,3 +851,57 @@ class ControllerPeripheral:
             ),
         )
         return decode(raw)
+
+
+class HostBatch:
+    """被控端批量部署：接收清单并确认。"""
+
+    def __init__(self, server: SignalingServer, device_code: str):
+        self._server = server
+        self._device_code = device_code
+        server.register_handler(device_code, self._handle)
+
+    def _handle(self, message: Message) -> str:
+        if message.kind == MessageKind.BATCH_BEGIN:
+            return encode(Message(MessageKind.BATCH_ACK, payload="ack"))
+        return encode(Message(MessageKind.ERROR, device_code=self._device_code))
+
+
+class WolValidator:
+    """远程开机前提校验：不满足时不承诺可用，并给出具体原因。"""
+
+    PREREQUISITES = ("ac_power", "wired_network", "nic_supported", "bios_enabled", "modern_standby")
+    UNSUPPORTED_SCENARIOS = ("mobile_network", "s5_power_off", "cross_nat")
+    UNSUPPORTED_REASON = "unsupported scenario: remote wake requires same-LAN wired network and powered standby"
+
+    @staticmethod
+    def missing_prerequisites(state) -> list:
+        if isinstance(state, str):
+            if state in WolValidator.UNSUPPORTED_SCENARIOS:
+                return [WolValidator.UNSUPPORTED_REASON]
+            return ["unknown scenario"]
+        return [
+            name
+            for name in WolValidator.PREREQUISITES
+            if not state.get(name)
+        ]
+
+
+class BatchManifest:
+    """批量部署：清单生成与提交确认。"""
+
+    @staticmethod
+    def generate(devices: list, installers: list) -> dict:
+        return {"devices": devices, "installers": installers}
+
+    @staticmethod
+    def submit(server: SignalingServer, device_code: str, manifest: dict) -> Message:
+        raw = server.forward(
+            device_code,
+            Message(
+                MessageKind.BATCH_BEGIN,
+                device_code=device_code,
+                payload=json.dumps(manifest),
+            ),
+        )
+        return decode(raw)
