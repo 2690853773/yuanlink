@@ -955,3 +955,80 @@ def merged_registrations(servers: list[SignalingServer]) -> dict[str, str]:
         for device_code, status in getattr(server, "_status", {}).items():
             merged[device_code] = status.value
     return merged
+
+
+class HostDisplay:
+    """被控端多屏与画质：显示器列表、切换、按网络条件自适应。"""
+
+    def __init__(self, server: SignalingServer, device_code: str):
+        self._server = server
+        self._device_code = device_code
+        self._displays = ["屏幕 1", "屏幕 2"]
+        self._active = 0
+        self._session_active = False
+        self._quality: dict[str, str] = {}
+        server.register_handler(device_code, self._handle)
+
+    def activate_session(self) -> None:
+        self._session_active = True
+
+    def set_quality_for(self, condition: str, quality: str) -> None:
+        self._quality[condition] = quality
+
+    def active_quality(self, condition: str) -> str:
+        return self._quality.get(condition, "auto")
+
+    def _handle(self, message: Message) -> str:
+        if message.kind == MessageKind.DISPLAY_LIST and self._session_active:
+            return encode(
+                Message(
+                    MessageKind.DISPLAY_LIST,
+                    device_code=self._device_code,
+                    payload=json.dumps({"displays": self._displays, "active": self._active}),
+                )
+            )
+        if message.kind == MessageKind.DISPLAY_SWITCH and self._session_active:
+            self._active = int(message.payload)
+            return encode(
+                Message(
+                    MessageKind.DISPLAY_ACK,
+                    device_code=self._device_code,
+                    payload=f"active:{self._displays[self._active]}",
+                )
+            )
+        if message.kind == MessageKind.QUALITY_SET and self._session_active:
+            return encode(
+                Message(
+                    MessageKind.QUALITY_ACK,
+                    device_code=self._device_code,
+                    payload=message.payload,
+                )
+            )
+        return encode(Message(MessageKind.ERROR, device_code=self._device_code))
+
+
+class ControllerQuality:
+    """主控端多屏与画质控制。"""
+
+    @staticmethod
+    def fetch_displays(server: SignalingServer, device_code: str) -> Message:
+        raw = server.forward(
+            device_code, Message(MessageKind.DISPLAY_LIST, device_code=device_code)
+        )
+        return decode(raw)
+
+    @staticmethod
+    def switch_display(server: SignalingServer, device_code: str, index: int) -> Message:
+        raw = server.forward(
+            device_code,
+            Message(MessageKind.DISPLAY_SWITCH, device_code=device_code, payload=str(index)),
+        )
+        return decode(raw)
+
+    @staticmethod
+    def set_quality(server: SignalingServer, device_code: str, condition: str) -> Message:
+        raw = server.forward(
+            device_code,
+            Message(MessageKind.QUALITY_SET, device_code=device_code, payload=condition),
+        )
+        return decode(raw)

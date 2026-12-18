@@ -42,6 +42,11 @@ class MessageKind(str, Enum):
     PERIPHERAL_ACK = "peripheral_ack"
     BATCH_BEGIN = "batch_begin"
     BATCH_ACK = "batch_ack"
+    DISPLAY_LIST = "display_list"
+    DISPLAY_SWITCH = "display_switch"
+    DISPLAY_ACK = "display_ack"
+    QUALITY_SET = "quality_set"
+    QUALITY_ACK = "quality_ack"
 
 
 class DeviceStatus(str, Enum):
