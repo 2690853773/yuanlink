@@ -1032,3 +1032,63 @@ class ControllerQuality:
             Message(MessageKind.QUALITY_SET, device_code=device_code, payload=condition),
         )
         return decode(raw)
+
+
+class SessionMedia:
+    """被控端会话媒体：文字聊天、语音帧与本地录制，共用一个处理器。"""
+
+    def __init__(self, server: SignalingServer, device_code: str):
+        self._server = server
+        self._device_code = device_code
+        self._chat: str | None = None
+        self._voice: str | None = None
+        self._recording: str | None = None
+        server.register_handler(device_code, self._handle)
+
+    def _handle(self, message: Message) -> str:
+        if message.kind == MessageKind.CHAT_BEGIN:
+            self._chat = message.payload
+            return encode(Message(MessageKind.CHAT_ACK, payload="ack"))
+        if message.kind == MessageKind.VOICE_FRAME:
+            self._voice = message.payload
+            return encode(Message(MessageKind.VOICE_ACK, payload="ack"))
+        if message.kind == MessageKind.RECORDING_BEGIN:
+            self._recording = message.payload
+            return encode(Message(MessageKind.RECORDING_ACK, payload="stored-locally"))
+        return encode(Message(MessageKind.ERROR, device_code=self._device_code))
+
+    def latest(self, kind: str) -> str:
+        value = {"chat": self._chat, "voice": self._voice, "recording": self._recording}.get(kind)
+        if value is None:
+            raise RuntimeError(f"no {kind}")
+        return value
+
+
+class ChatSender:
+    @staticmethod
+    def send(server: SignalingServer, device_code: str, text: str) -> Message:
+        raw = server.forward(
+            device_code,
+            Message(MessageKind.CHAT_BEGIN, device_code=device_code, payload=text),
+        )
+        return decode(raw)
+
+
+class VoiceSender:
+    @staticmethod
+    def send(server: SignalingServer, device_code: str, frame_b64: str) -> Message:
+        raw = server.forward(
+            device_code,
+            Message(MessageKind.VOICE_FRAME, device_code=device_code, payload=frame_b64),
+        )
+        return decode(raw)
+
+
+class RecordingSender:
+    @staticmethod
+    def send(server: SignalingServer, device_code: str, recording_b64: str) -> Message:
+        raw = server.forward(
+            device_code,
+            Message(MessageKind.RECORDING_BEGIN, device_code=device_code, payload=recording_b64),
+        )
+        return decode(raw)

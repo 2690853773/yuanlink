@@ -47,6 +47,12 @@ class MessageKind(str, Enum):
     DISPLAY_ACK = "display_ack"
     QUALITY_SET = "quality_set"
     QUALITY_ACK = "quality_ack"
+    CHAT_BEGIN = "chat_begin"
+    CHAT_ACK = "chat_ack"
+    VOICE_FRAME = "voice_frame"
+    VOICE_ACK = "voice_ack"
+    RECORDING_BEGIN = "recording_begin"
+    RECORDING_ACK = "recording_ack"
 
 
 class DeviceStatus(str, Enum):
