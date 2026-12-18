@@ -1098,3 +1098,33 @@ class RecordingSender:
             Message(MessageKind.RECORDING_BEGIN, device_code=device_code, payload=recording_b64),
         )
         return decode(raw)
+
+
+class LicenseDeclaration:
+    """发布许可声明：AGPL-3.0，无商业版、无 open-core。"""
+
+    def __init__(self):
+        self.project_license = "AGPL-3.0"
+        self.has_commercial_edition = False
+        self.open_core = False
+
+
+class ThirdPartyNotice:
+    """第三方组件许可声明：Qt LGPLv3 动态链接，libwebrtc BSD。"""
+
+    def __init__(self):
+        self.qt_license = "LGPLv3"
+        self.qt_dynamic_linking = True
+        self.libwebrtc_license = "BSD"
+
+
+def build_release_checklist() -> list:
+    """发布前合规检查清单。"""
+    return [
+        "AGPL-3.0 LICENSE 文件存在",
+        "无 open-core、商业版或双授权入口",
+        "Qt LGPLv3 动态链接与署名",
+        "libwebrtc BSD 许可保留",
+        "第三方组件合规清单（含版本与许可）",
+        "构建产物与许可清单核对",
+    ]
