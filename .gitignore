@@ -4,6 +4,7 @@ __pycache__/
 .mypy_cache/
 .yuancheng/
 .tools/
+.vendor/
 server/target/
 client/build/
 yuancheng-server.json

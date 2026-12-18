@@ -905,3 +905,53 @@ class BatchManifest:
             ),
         )
         return decode(raw)
+
+
+def shared_schema_columns(engine: str) -> dict:
+    """自建 SQLite 与官方 PostgreSQL 共用的列定义（schema 兼容）。"""
+    if engine not in ("sqlite", "postgres"):
+        raise ValueError("engine must be sqlite or postgres")
+    return {
+        "accounts": {
+            "engine": engine,
+            "columns": (
+                ("identifier", "TEXT PRIMARY KEY"),
+                ("token", "TEXT NOT NULL"),
+                ("verified", "INTEGER NOT NULL DEFAULT 0"),
+            ),
+        },
+        "devices": {
+            "engine": engine,
+            "columns": (
+                ("device_code", "TEXT PRIMARY KEY"),
+                ("account", "TEXT"),
+                ("online", "INTEGER NOT NULL DEFAULT 0"),
+            ),
+        },
+    }
+
+
+def official_schema_sql() -> str:
+    """官方 PostgreSQL schema：与自建 SQLite store 共用列。"""
+    return """
+CREATE TABLE IF NOT EXISTS accounts (
+    identifier TEXT PRIMARY KEY,
+    token TEXT NOT NULL,
+    verified INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS devices (
+    device_code TEXT PRIMARY KEY,
+    account TEXT,
+    online INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS devices_online_idx ON devices (online);
+"""
+
+
+def merged_registrations(servers: list[SignalingServer]) -> dict[str, str]:
+    """多实例共享的设备注册视图：合并各实例的在线状态。"""
+    merged: dict[str, str] = {}
+    for server in servers:
+        for device_code, status in getattr(server, "_status", {}).items():
+            merged[device_code] = status.value
+    return merged
