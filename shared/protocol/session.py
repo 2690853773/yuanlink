@@ -325,9 +325,15 @@ INPUT_PAYLOAD_LIMIT = 2048
 class ControlledDesktop:
     """被控端桌面通道：画面请求与输入事件，会话激活后才放行。"""
 
-    def __init__(self, server: SignalingServer, device_code: str):
+    def __init__(
+        self,
+        server: SignalingServer,
+        device_code: str,
+        platform: str = "windows",
+    ):
         self._server = server
         self._device_code = device_code
+        self._platform = platform
         self._active = False
         self._frame_handler: Callable[[Message], str] | None = None
         self._input_handler: Callable[[str], str] | None = None
