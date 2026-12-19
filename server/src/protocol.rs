@@ -21,6 +21,9 @@ pub enum MessageKind {
     ClipboardAck,
     ConnectProbe,
     ConnectProbeResult,
+    AccountRegister,
+    AccountVerify,
+    AccountResult,
 }
 
 impl MessageKind {
@@ -45,6 +48,9 @@ impl MessageKind {
             MessageKind::ClipboardAck => "clipboard_ack",
             MessageKind::ConnectProbe => "connect_probe",
             MessageKind::ConnectProbeResult => "connect_probe_result",
+            MessageKind::AccountRegister => "account_register",
+            MessageKind::AccountVerify => "account_verify",
+            MessageKind::AccountResult => "account_result",
         }
     }
 
@@ -68,6 +74,9 @@ impl MessageKind {
             "clipboard_ack" => MessageKind::ClipboardAck,
             "connect_probe" => MessageKind::ConnectProbe,
             "connect_probe_result" => MessageKind::ConnectProbeResult,
+            "account_register" => MessageKind::AccountRegister,
+            "account_verify" => MessageKind::AccountVerify,
+            "account_result" => MessageKind::AccountResult,
             _ => MessageKind::Error,
         }
     }
@@ -121,6 +130,10 @@ impl Message {
 
     pub fn answer(device_code: &str, sdp: &str) -> Self {
         Self::new(MessageKind::Answer, device_code, None, sdp)
+    }
+
+    pub fn account_result(result: &str) -> Self {
+        Self::new(MessageKind::AccountResult, "", None, result)
     }
 
     pub fn error(device_code: &str) -> Self {

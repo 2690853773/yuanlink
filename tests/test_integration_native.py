@@ -22,6 +22,9 @@ def free_port() -> int:
 class NativeIntegrationTests(unittest.TestCase):
     def setUp(self):
         self.processes = []
+        store_path = ROOT / "yuancheng-server.db"
+        if store_path.exists():
+            store_path.unlink()
 
     def tearDown(self):
         for process in self.processes:
@@ -134,6 +137,45 @@ class NativeIntegrationTests(unittest.TestCase):
         self.assertEqual(first["status"], "online")
         self.assertEqual(second["kind"], "answer")
         self.assertEqual(second["sdp"], "answer:integration-offer")
+
+        def exchange_account(kind):
+            with socket.create_connection(("127.0.0.1", port), timeout=3) as connection:
+                connection.settimeout(3)
+                connection.sendall(
+                    (
+                        json.dumps(
+                            {
+                                "kind": kind,
+                                "device_code": CODE,
+                                "sdp": json.dumps(
+                                    {"identifier": "user@example.com", "token": "token-1"}
+                                ),
+                            }
+                        )
+                        + "\n"
+                    ).encode()
+                )
+                buffer = b""
+                deadline = time.time() + 5
+                while not buffer.endswith(b"\n") and time.time() < deadline:
+                    chunk = connection.recv(4096)
+                    if not chunk:
+                        break
+                    buffer += chunk
+                return json.loads(buffer.decode().strip())
+
+        for attempt in range(3):
+            try:
+                exchange_account("account_register")
+                result = exchange_account("account_verify")
+                break
+            except (OSError, ValueError):
+                if attempt == 2:
+                    raise
+                time.sleep(0.5)
+
+        self.assertEqual(result["kind"], "account_result")
+        self.assertEqual(result["sdp"], "ok")
 
 
 if __name__ == "__main__":
